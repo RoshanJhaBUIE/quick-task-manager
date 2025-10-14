@@ -1,24 +1,24 @@
 # FastAPI Backend Dependencies for Task Manager
 # Core FastAPI framework
-fastapi==0.104.1
+fastapi==0.115.6
 
 # ASGI server for running FastAPI applications
-uvicorn[standard]==0.24.0
+uvicorn[standard]==0.32.1
 
 # For handling multipart/form-data (file uploads, form data)
-python-multipart==0.0.6
+python-multipart==0.0.12
 
 # Data validation and settings management using Python type annotations
-pydantic==2.5.0
+pydantic==2.10.3
 
 # HTTP client for external API calls if needed
-httpx==0.25.2
+httpx==0.28.1
 
 # Environment variable management
-python-dotenv==1.0.0
+python-dotenv==1.0.1
 
 # Logging enhancement
-structlog==23.2.0
+structlog==24.4.0
 
 # Production server
-gunicorn==21.2.0
+gunicorn==23.0.0

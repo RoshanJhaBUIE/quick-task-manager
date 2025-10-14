@@ -9,6 +9,6 @@
   },
   "engines": {
     "node": "18.x",
-    "python": "3.11.6"
+    "python": "3.11.9"
   }
 }
