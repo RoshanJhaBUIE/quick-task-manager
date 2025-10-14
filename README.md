@@ -87,6 +87,12 @@ cd ../backend
 gunicorn main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000
 ```
 
+## Live Demo
+
+🚀 **Live Application:** [https://quick-task-manager.onrender.com/](https://quick-task-manager.onrender.com/)
+
+The app is successfully deployed on Render and fully functional!
+
 ## Demo Features
 
 - ✅ **Professional UI** with modern design patterns
@@ -96,6 +102,7 @@ gunicorn main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000
 - ✅ **Error handling** and user feedback
 - ✅ **Responsive design** for all screen sizes
 - ✅ **Real-time updates** without page refresh
+- ✅ **Live deployment** on Render.com
 
 ## Technical Highlights
 

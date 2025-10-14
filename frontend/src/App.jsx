@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import './App.css';
 
-const API_BASE_URL = process.env.NODE_ENV === 'production' 
-  ? '' // Use relative URLs in production
-  : 'http://localhost:8000';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 
+  (process.env.NODE_ENV === 'production' 
+    ? 'https://quick-task-manager.onrender.com' // Use your Render URL in production
+    : 'http://localhost:8000'); // Use localhost in development
 
 function App() {
   const [tasks, setTasks] = useState([]);
