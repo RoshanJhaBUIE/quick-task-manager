@@ -1,0 +1,14 @@
+{
+  "name": "quick-task-manager",
+  "version": "1.0.0",
+  "description": "Full-stack task management app",
+  "scripts": {
+    "build": "cd frontend && npm install && npm run build",
+    "start": "cd backend && gunicorn main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:$PORT",
+    "dev": "concurrently \"cd backend && python -m uvicorn main:app --reload\" \"cd frontend && npm run dev\""
+  },
+  "engines": {
+    "node": "18.x",
+    "python": "3.11.6"
+  }
+}
