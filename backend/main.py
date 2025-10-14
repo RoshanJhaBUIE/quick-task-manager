@@ -1,28 +1,28 @@
 """
-FastAPI Backend for Quick Task Manager
-A production-ready API for managing tasks with CRUD operations.
+Real-Time Multiplayer Pong Game - FastAPI Backend
+A production-ready WebSocket-based multiplayer Pong game with real-time physics.
 """
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
-from typing import Dict, List, Optional
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from typing import Dict, Optional, List
+import asyncio
+import json
+import math
 from datetime import datetime
-import uuid
-import os
 
 # Initialize FastAPI app
 app = FastAPI(
-    title="Quick Task Manager API",
-    description="A comprehensive task management API with CRUD operations",
+    title="Real-Time Multiplayer Pong Game API",
+    description="WebSocket-based multiplayer Pong game with real-time physics",
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc"
 )
 
-# Enable CORS for all origins
+# Enable CORS for all origins (keep existing configuration)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # In production, specify exact origins
@@ -31,63 +31,415 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Serve static files from frontend build
-frontend_dist_path = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
-if os.path.exists(frontend_dist_path):
-    app.mount("/static", StaticFiles(directory=frontend_dist_path), name="static")
+# ==================== GAME STATE MANAGEMENT ====================
 
-# In-memory storage for tasks
-tasks_db: Dict[str, Dict] = {}
+class GameState:
+    """
+    Centralized game state for Pong.
+    Manages paddle positions, ball position/velocity, scores, and game dimensions.
+    """
+    
+    def __init__(self):
+        # Canvas dimensions
+        self.width = 800
+        self.height = 600
+        
+        # Paddle properties
+        self.paddle_width = 10
+        self.paddle_height = 100
+        self.paddle_speed = 8
+        
+        # Player 1 (left paddle) - now has x and y position
+        self.player1_x = 50  # Starting x position for player 1
+        self.player1_y = self.height // 2 - self.paddle_height // 2
+        
+        # Player 2 (right paddle) - now has x and y position
+        self.player2_x = self.width - 50 - self.paddle_width  # Starting x position for player 2
+        self.player2_y = self.height // 2 - self.paddle_height // 2
+        
+        # Ball properties
+        self.ball_size = 10
+        self.ball_x = self.width // 2
+        self.ball_y = self.height // 2
+        self.ball_speed = 5
+        
+        # Ball velocity (starts moving towards random player)
+        import random
+        angle = random.choice([
+            random.uniform(-30, 30),  # Right
+            random.uniform(150, 210)   # Left
+        ])
+        self.ball_vel_x = self.ball_speed * math.cos(math.radians(angle))
+        self.ball_vel_y = self.ball_speed * math.sin(math.radians(angle))
+        
+        # Scores
+        self.score_player1 = 0
+        self.score_player2 = 0
+        
+        # Game status
+        self.game_started = False
+        self.last_update = datetime.now()
+    
+    def reset_ball(self, direction='random'):
+        """Reset ball to center with new velocity"""
+        import random
+        self.ball_x = self.width // 2
+        self.ball_y = self.height // 2
+        
+        if direction == 'left':
+            angle = random.uniform(150, 210)
+        elif direction == 'right':
+            angle = random.uniform(-30, 30)
+        else:
+            angle = random.choice([
+                random.uniform(-30, 30),
+                random.uniform(150, 210)
+            ])
+        
+        self.ball_vel_x = self.ball_speed * math.cos(math.radians(angle))
+        self.ball_vel_y = self.ball_speed * math.sin(math.radians(angle))
+    
+    def update_ball(self):
+        """Update ball position and handle collisions"""
+        # Update ball position
+        self.ball_x += self.ball_vel_x
+        self.ball_y += self.ball_vel_y
+        
+        # Top/bottom wall collision
+        if self.ball_y <= 0 or self.ball_y >= self.height - self.ball_size:
+            self.ball_vel_y *= -1
+            # Keep ball in bounds
+            self.ball_y = max(0, min(self.ball_y, self.height - self.ball_size))
+        
+        # Player 1 paddle collision
+        if (self.ball_x <= self.player1_x + self.paddle_width and 
+            self.ball_x + self.ball_size >= self.player1_x and
+            self.player1_y <= self.ball_y + self.ball_size and 
+            self.player1_y + self.paddle_height >= self.ball_y):
+            self.ball_vel_x = abs(self.ball_vel_x)  # Bounce right
+            # Add spin based on where ball hits paddle
+            relative_intersect = (self.player1_y + self.paddle_height / 2) - (self.ball_y + self.ball_size / 2)
+            normalized_intersect = relative_intersect / (self.paddle_height / 2)
+            bounce_angle = normalized_intersect * 45  # Max 45 degree angle
+            speed = math.sqrt(self.ball_vel_x**2 + self.ball_vel_y**2)
+            self.ball_vel_x = speed * math.cos(math.radians(bounce_angle))
+            self.ball_vel_y = -speed * math.sin(math.radians(bounce_angle))
+            self.ball_x = self.player1_x + self.paddle_width  # Prevent ball from getting stuck
+        
+        # Player 2 paddle collision
+        if (self.ball_x + self.ball_size >= self.player2_x and 
+            self.ball_x <= self.player2_x + self.paddle_width and
+            self.player2_y <= self.ball_y + self.ball_size and 
+            self.player2_y + self.paddle_height >= self.ball_y):
+            self.ball_vel_x = -abs(self.ball_vel_x)  # Bounce left
+            # Add spin
+            relative_intersect = (self.player2_y + self.paddle_height / 2) - (self.ball_y + self.ball_size / 2)
+            normalized_intersect = relative_intersect / (self.paddle_height / 2)
+            bounce_angle = normalized_intersect * 45
+            speed = math.sqrt(self.ball_vel_x**2 + self.ball_vel_y**2)
+            self.ball_vel_x = -speed * math.cos(math.radians(bounce_angle))
+            self.ball_vel_y = -speed * math.sin(math.radians(bounce_angle))
+            self.ball_x = self.player2_x - self.ball_size  # Prevent ball from getting stuck
+        
+        # Check for scoring (ball goes out of bounds)
+        if self.ball_x < 0:
+            # Player 2 scores
+            self.score_player2 += 1
+            self.reset_ball('left')  # Send ball towards player who lost
+            return 'player2_scored'
+        elif self.ball_x > self.width:
+            # Player 1 scores
+            self.score_player1 += 1
+            self.reset_ball('right')
+            return 'player1_scored'
+        
+        return None
+    
+    def move_paddle(self, player: str, direction: str):
+        """Move paddle in all four directions with boundary checking"""
+        if player == 'player1':
+            if direction == 'up':
+                self.player1_y = max(0, self.player1_y - self.paddle_speed)
+            elif direction == 'down':
+                self.player1_y = min(self.height - self.paddle_height, 
+                                     self.player1_y + self.paddle_speed)
+            elif direction == 'left':
+                self.player1_x = max(0, self.player1_x - self.paddle_speed)
+            elif direction == 'right':
+                self.player1_x = min(self.width // 2 - self.paddle_width, 
+                                     self.player1_x + self.paddle_speed)  # Can't cross center line
+        elif player == 'player2':
+            if direction == 'up':
+                self.player2_y = max(0, self.player2_y - self.paddle_speed)
+            elif direction == 'down':
+                self.player2_y = min(self.height - self.paddle_height, 
+                                     self.player2_y + self.paddle_speed)
+            elif direction == 'left':
+                self.player2_x = max(self.width // 2, 
+                                     self.player2_x - self.paddle_speed)  # Can't cross center line
+            elif direction == 'right':
+                self.player2_x = min(self.width - self.paddle_width, 
+                                     self.player2_x + self.paddle_speed)
+    
+    def to_dict(self):
+        """Convert game state to dictionary for JSON serialization"""
+        return {
+            'width': self.width,
+            'height': self.height,
+            'paddle_width': self.paddle_width,
+            'paddle_height': self.paddle_height,
+            'player1_x': self.player1_x,
+            'player1_y': self.player1_y,
+            'player2_x': self.player2_x,
+            'player2_y': self.player2_y,
+            'ball_x': self.ball_x,
+            'ball_y': self.ball_y,
+            'ball_size': self.ball_size,
+            'score_player1': self.score_player1,
+            'score_player2': self.score_player2,
+            'game_started': self.game_started,
+            'timestamp': datetime.now().isoformat()
+        }
 
-# Pydantic models for request/response validation
-class TaskCreate(BaseModel):
-    """Request model for creating a task"""
-    title: str = Field(..., min_length=1, max_length=200, description="Task title")
-    description: Optional[str] = Field(None, max_length=1000, description="Task description")
-    priority: str = Field("Low", description="Task priority: Low, Medium, or High")
+# ==================== CONNECTION MANAGER ====================
 
-class TaskUpdate(BaseModel):
-    """Request model for updating a task"""
-    title: Optional[str] = Field(None, min_length=1, max_length=200, description="Task title")
-    description: Optional[str] = Field(None, max_length=1000, description="Task description")
-    priority: Optional[str] = Field(None, description="Task priority: Low, Medium, or High")
-    completed: Optional[bool] = Field(None, description="Task completion status")
+class ConnectionManager:
+    """
+    Manages WebSocket connections for both players.
+    Handles broadcasting game state and player disconnections.
+    """
+    
+    def __init__(self):
+        self.player1: Optional[WebSocket] = None
+        self.player2: Optional[WebSocket] = None
+        self.player1_connected_at: Optional[datetime] = None
+        self.player2_connected_at: Optional[datetime] = None
+    
+    async def connect(self, websocket: WebSocket, player_id: str) -> bool:
+        """Connect a player and return True if successful"""
+        await websocket.accept()
+        
+        if player_id == 'player1':
+            if self.player1 is not None:
+                # Player 1 already connected
+                await websocket.send_json({
+                    'type': 'error',
+                    'message': 'Player 1 is already connected'
+                })
+                await websocket.close()
+                return False
+            self.player1 = websocket
+            self.player1_connected_at = datetime.now()
+            return True
+        
+        elif player_id == 'player2':
+            if self.player2 is not None:
+                # Player 2 already connected
+                await websocket.send_json({
+                    'type': 'error',
+                    'message': 'Player 2 is already connected'
+                })
+                await websocket.close()
+                return False
+            self.player2 = websocket
+            self.player2_connected_at = datetime.now()
+            return True
+        
+        return False
+    
+    def disconnect(self, player_id: str):
+        """Disconnect a player"""
+        if player_id == 'player1':
+            self.player1 = None
+            self.player1_connected_at = None
+        elif player_id == 'player2':
+            self.player2 = None
+            self.player2_connected_at = None
+    
+    def both_players_connected(self) -> bool:
+        """Check if both players are connected"""
+        return self.player1 is not None and self.player2 is not None
+    
+    async def broadcast(self, message: dict):
+        """Send message to all connected players"""
+        disconnected = []
+        
+        for player_id, websocket in [('player1', self.player1), ('player2', self.player2)]:
+            if websocket:
+                try:
+                    await websocket.send_json(message)
+                except Exception as e:
+                    print(f"Error sending to {player_id}: {e}")
+                    disconnected.append(player_id)
+        
+        # Clean up disconnected players
+        for player_id in disconnected:
+            self.disconnect(player_id)
+    
+    def get_connection_status(self) -> dict:
+        """Get current connection status"""
+        return {
+            'player1_connected': self.player1 is not None,
+            'player2_connected': self.player2 is not None,
+            'both_connected': self.both_players_connected()
+        }
 
-class Task(BaseModel):
-    """Response model for task data"""
-    id: str = Field(..., description="Unique task identifier")
-    title: str = Field(..., description="Task title")
-    description: Optional[str] = Field(None, description="Task description")
-    priority: str = Field(..., description="Task priority")
-    completed: bool = Field(..., description="Task completion status")
-    created_at: str = Field(..., description="Task creation timestamp")
+# Global game state and connection manager
+game_state = GameState()
+connection_manager = ConnectionManager()
+game_loop_task: Optional[asyncio.Task] = None
 
-class TaskListResponse(BaseModel):
-    """Response model for task list"""
-    tasks: List[Task] = Field(..., description="List of tasks")
-    count: int = Field(..., description="Total number of tasks")
+# ==================== GAME LOOP ====================
+
+async def game_loop():
+    """
+    Main game loop running at ~60 FPS.
+    Updates ball position, checks collisions, and broadcasts state to all players.
+    """
+    global game_state, connection_manager
+    
+    frame_rate = 60  # Target FPS
+    frame_duration = 1.0 / frame_rate
+    
+    while True:
+        try:
+            # Only update game if both players are connected
+            if connection_manager.both_players_connected():
+                if not game_state.game_started:
+                    game_state.game_started = True
+                
+                # Update ball physics
+                scoring_event = game_state.update_ball()
+                
+                # Broadcast current game state
+                state_message = {
+                    'type': 'game_state',
+                    'state': game_state.to_dict()
+                }
+                
+                if scoring_event:
+                    state_message['event'] = scoring_event
+                
+                await connection_manager.broadcast(state_message)
+            
+            else:
+                # Game paused - waiting for players
+                if game_state.game_started:
+                    game_state.game_started = False
+                    # Notify remaining player
+                    await connection_manager.broadcast({
+                        'type': 'waiting',
+                        'message': 'Waiting for opponent to reconnect...',
+                        'state': game_state.to_dict()
+                    })
+            
+            # Maintain consistent frame rate
+            await asyncio.sleep(frame_duration)
+        
+        except Exception as e:
+            print(f"Error in game loop: {e}")
+            await asyncio.sleep(0.1)
+
+# ==================== WEBSOCKET ENDPOINT ====================
+
+@app.websocket("/ws/{player_id}")
+async def websocket_endpoint(websocket: WebSocket, player_id: str):
+    """
+    WebSocket endpoint for player connections.
+    Handles real-time communication between server and clients.
+    
+    Args:
+        websocket: WebSocket connection
+        player_id: Either 'player1' or 'player2'
+    """
+    global game_loop_task
+    
+    # Validate player_id
+    if player_id not in ['player1', 'player2']:
+        await websocket.close(code=1008, reason="Invalid player_id. Must be 'player1' or 'player2'")
+        return
+    
+    # Connect player
+    connected = await connection_manager.connect(websocket, player_id)
+    if not connected:
+        return
+    
+    print(f"{player_id} connected")
+    
+    # Start game loop if not already running
+    if game_loop_task is None or game_loop_task.done():
+        game_loop_task = asyncio.create_task(game_loop())
+    
+    # Send initial connection confirmation
+    await websocket.send_json({
+        'type': 'connected',
+        'player_id': player_id,
+        'message': f'Connected as {player_id}',
+        'waiting_for_opponent': not connection_manager.both_players_connected()
+    })
+    
+    # Notify if waiting for opponent
+    if not connection_manager.both_players_connected():
+        await websocket.send_json({
+            'type': 'waiting',
+            'message': 'Waiting for opponent to join...'
+        })
+    else:
+        # Both players connected - start game
+        await connection_manager.broadcast({
+            'type': 'game_start',
+            'message': 'Both players connected! Game starting...',
+            'state': game_state.to_dict()
+        })
+    
+    try:
+        # Listen for paddle movement commands
+        while True:
+            data = await websocket.receive_text()
+            message = json.loads(data)
+            
+            # Handle paddle movement
+            if message.get('type') == 'move':
+                direction = message.get('direction')
+                if direction in ['up', 'down', 'left', 'right']:
+                    game_state.move_paddle(player_id, direction)
+            
+            # Handle reset request
+            elif message.get('type') == 'reset':
+                game_state = GameState()
+                await connection_manager.broadcast({
+                    'type': 'game_reset',
+                    'message': 'Game reset!',
+                    'state': game_state.to_dict()
+                })
+    
+    except WebSocketDisconnect:
+        print(f"{player_id} disconnected")
+        connection_manager.disconnect(player_id)
+        
+        # Notify other player
+        await connection_manager.broadcast({
+            'type': 'player_disconnected',
+            'player_id': player_id,
+            'message': f'{player_id} disconnected. Waiting for reconnection...'
+        })
+    
+    except Exception as e:
+        print(f"WebSocket error for {player_id}: {e}")
+        connection_manager.disconnect(player_id)
+
+# ==================== REST ENDPOINTS ====================
 
 class HealthResponse(BaseModel):
-    """Response model for health check endpoint"""
-    status: str = Field(..., description="Service status")
-    message: str = Field(..., description="Additional status information")
+    """Response model for health check"""
+    status: str
+    message: str
+    timestamp: str
 
-class MessageResponse(BaseModel):
-    """Response model for simple messages"""
-    message: str = Field(..., description="Response message")
-
-def validate_priority(priority: str) -> bool:
-    """Validate priority value"""
-    return priority in ["Low", "Medium", "High"]
-
-def get_priority_order(priority: str) -> int:
-    """Get priority order for sorting (lower number = higher priority)"""
-    priority_order = {"High": 1, "Medium": 2, "Low": 3}
-    return priority_order.get(priority, 3)
-
-def sort_tasks(tasks: List[Dict]) -> List[Dict]:
-    """Sort tasks: incomplete first, then by priority High→Med→Low"""
-    return sorted(tasks, key=lambda x: (x["completed"], get_priority_order(x["priority"])))
+class GameStateResponse(BaseModel):
+    """Response model for game state"""
+    game_state: dict
+    connections: dict
 
 @app.get("/", response_model=HealthResponse)
 async def health_check():
@@ -99,204 +451,54 @@ async def health_check():
     """
     return HealthResponse(
         status="Backend is running",
-        message="Quick Task Manager API is ready"
+        message="Real-Time Multiplayer Pong Game API is ready",
+        timestamp=datetime.now().isoformat()
     )
 
-@app.get("/api/tasks", response_model=TaskListResponse)
-async def get_tasks():
+@app.get("/api/game-state")
+async def get_game_state():
     """
-    Get all tasks sorted by completion status and priority
+    REST endpoint to get current game state (for debugging).
     
     Returns:
-        TaskListResponse: List of all tasks with count
+        GameStateResponse: Current game state and connection status
     """
-    tasks_list = list(tasks_db.values())
-    sorted_tasks = sort_tasks(tasks_list)
-    
-    return TaskListResponse(
-        tasks=[Task(**task) for task in sorted_tasks],
-        count=len(tasks_list)
-    )
-
-@app.post("/api/tasks", response_model=Task)
-async def create_task(task_data: TaskCreate):
-    """
-    Create a new task
-    
-    Args:
-        task_data (TaskCreate): Task data to create
-        
-    Returns:
-        Task: Created task
-        
-    Raises:
-        HTTPException: If validation fails
-    """
-    # Validate priority
-    if not validate_priority(task_data.priority):
-        raise HTTPException(
-            status_code=400,
-            detail="Priority must be one of: Low, Medium, High"
-        )
-    
-    # Generate unique ID and timestamp
-    task_id = str(uuid.uuid4())
-    created_at = datetime.now().isoformat()
-    
-    # Create task
-    task = {
-        "id": task_id,
-        "title": task_data.title,
-        "description": task_data.description,
-        "priority": task_data.priority,
-        "completed": False,
-        "created_at": created_at
+    return {
+        'game_state': game_state.to_dict(),
+        'connections': connection_manager.get_connection_status()
     }
-    
-    # Store in database
-    tasks_db[task_id] = task
-    
-    return Task(**task)
 
-@app.get("/api/tasks/{task_id}", response_model=Task)
-async def get_task(task_id: str):
+@app.post("/api/reset-game")
+async def reset_game():
     """
-    Get a single task by ID
-    
-    Args:
-        task_id (str): Task ID
+    REST endpoint to reset the game (for debugging/testing).
         
     Returns:
-        Task: Task data
-        
-    Raises:
-        HTTPException: If task not found
+        dict: Success message
     """
-    if task_id not in tasks_db:
-        raise HTTPException(
-            status_code=404,
-            detail="Task not found"
-        )
+    global game_state
+    game_state = GameState()
     
-    return Task(**tasks_db[task_id])
-
-@app.put("/api/tasks/{task_id}", response_model=Task)
-async def update_task(task_id: str, task_data: TaskUpdate):
-    """
-    Update a task (full update)
+    await connection_manager.broadcast({
+        'type': 'game_reset',
+        'message': 'Game reset by server',
+        'state': game_state.to_dict()
+    })
     
-    Args:
-        task_id (str): Task ID
-        task_data (TaskUpdate): Updated task data
-        
-    Returns:
-        Task: Updated task
-        
-    Raises:
-        HTTPException: If task not found or validation fails
-    """
-    if task_id not in tasks_db:
-        raise HTTPException(
-            status_code=404,
-            detail="Task not found"
-        )
-    
-    # Validate priority if provided
-    if task_data.priority and not validate_priority(task_data.priority):
-        raise HTTPException(
-            status_code=400,
-            detail="Priority must be one of: Low, Medium, High"
-        )
-    
-    # Get existing task
-    existing_task = tasks_db[task_id]
-    
-    # Update task with provided fields
-    updated_task = {
-        "id": task_id,
-        "title": task_data.title if task_data.title is not None else existing_task["title"],
-        "description": task_data.description if task_data.description is not None else existing_task["description"],
-        "priority": task_data.priority if task_data.priority is not None else existing_task["priority"],
-        "completed": task_data.completed if task_data.completed is not None else existing_task["completed"],
-        "created_at": existing_task["created_at"]
+    return {
+        'message': 'Game reset successfully',
+        'state': game_state.to_dict()
     }
-    
-    # Store updated task
-    tasks_db[task_id] = updated_task
-    
-    return Task(**updated_task)
-
-@app.delete("/api/tasks/{task_id}", response_model=MessageResponse)
-async def delete_task(task_id: str):
-    """
-    Delete a task
-    
-    Args:
-        task_id (str): Task ID
-        
-    Returns:
-        MessageResponse: Success message
-        
-    Raises:
-        HTTPException: If task not found
-    """
-    if task_id not in tasks_db:
-        raise HTTPException(
-            status_code=404,
-            detail="Task not found"
-        )
-    
-    # Delete task
-    del tasks_db[task_id]
-    
-    return MessageResponse(message="Task deleted successfully")
-
-@app.patch("/api/tasks/{task_id}/toggle", response_model=Task)
-async def toggle_task(task_id: str):
-    """
-    Toggle task completion status
-    
-    Args:
-        task_id (str): Task ID
-        
-    Returns:
-        Task: Updated task
-        
-    Raises:
-        HTTPException: If task not found
-    """
-    if task_id not in tasks_db:
-        raise HTTPException(
-            status_code=404,
-            detail="Task not found"
-        )
-    
-    # Toggle completion status
-    tasks_db[task_id]["completed"] = not tasks_db[task_id]["completed"]
-    
-    return Task(**tasks_db[task_id])
 
 @app.exception_handler(404)
 async def not_found_handler(request, exc):
     """Custom 404 handler"""
-    return {"detail": "Endpoint not found"}
+    return JSONResponse(
+        status_code=404,
+        content={"detail": "Endpoint not found"}
+    )
 
-@app.exception_handler(422)
-async def validation_error_handler(request, exc):
-    """Custom validation error handler"""
-    return {"detail": "Invalid request data", "errors": exc.errors()}
-
-# Catch-all route to serve frontend
-@app.get("/{full_path:path}")
-async def serve_frontend(full_path: str):
-    """Serve the frontend application for any non-API routes"""
-    frontend_dist_path = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
-    index_path = os.path.join(frontend_dist_path, "index.html")
-    
-    if os.path.exists(index_path):
-        return FileResponse(index_path)
-    else:
-        return {"message": "Frontend not built. Please run 'npm run build' in the frontend directory."}
+# ==================== APPLICATION ENTRY POINT ====================
 
 if __name__ == "__main__":
     import uvicorn
