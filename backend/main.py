@@ -5,10 +5,13 @@ A production-ready API for managing tasks with CRUD operations.
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from typing import Dict, List, Optional
 from datetime import datetime
 import uuid
+import os
 
 # Initialize FastAPI app
 app = FastAPI(
@@ -27,6 +30,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Serve static files from frontend build
+frontend_dist_path = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
+if os.path.exists(frontend_dist_path):
+    app.mount("/static", StaticFiles(directory=frontend_dist_path), name="static")
 
 # In-memory storage for tasks
 tasks_db: Dict[str, Dict] = {}
@@ -277,6 +285,18 @@ async def not_found_handler(request, exc):
 async def validation_error_handler(request, exc):
     """Custom validation error handler"""
     return {"detail": "Invalid request data", "errors": exc.errors()}
+
+# Catch-all route to serve frontend
+@app.get("/{full_path:path}")
+async def serve_frontend(full_path: str):
+    """Serve the frontend application for any non-API routes"""
+    frontend_dist_path = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
+    index_path = os.path.join(frontend_dist_path, "index.html")
+    
+    if os.path.exists(index_path):
+        return FileResponse(index_path)
+    else:
+        return {"message": "Frontend not built. Please run 'npm run build' in the frontend directory."}
 
 if __name__ == "__main__":
     import uvicorn

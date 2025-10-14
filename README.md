@@ -48,18 +48,43 @@ A full-stack task management application built with React frontend and FastAPI b
 
 ## Quick Start
 
-### Backend
+### Local Development
+
+#### Backend
 ```bash
 cd backend
 pip install -r requirements.txt
 python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-### Frontend
+#### Frontend
 ```bash
 cd frontend
 npm install
 npm run dev
+```
+
+### Production Deployment
+
+#### Render.com Deployment
+1. **Connect your GitHub repository** to Render
+2. **Create a new Web Service** on Render
+3. **Configure the service:**
+   - **Build Command:** `./build.sh`
+   - **Start Command:** `cd backend && gunicorn main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:$PORT`
+   - **Python Version:** 3.11.6
+   - **Node Version:** 18
+4. **Deploy!** Render will automatically build and deploy your app
+
+#### Manual Deployment
+```bash
+# Build the frontend
+cd frontend
+npm run build
+
+# Start the backend server
+cd ../backend
+gunicorn main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000
 ```
 
 ## Demo Features
