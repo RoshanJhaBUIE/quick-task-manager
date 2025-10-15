@@ -79,6 +79,16 @@ class GameState:
         # Game status
         self.game_started = False
         self.last_update = datetime.now()
+        
+        # AI enhancements
+        self.rally_count = 0  # Track consecutive hits
+        self.max_rally = 0    # Best rally
+        self.ball_speed_multiplier = 1.0  # Speed increases over time
+        self.ai_difficulty = 0.95  # 95% accuracy (can miss 5% of time)
+        
+        # Predictive AI
+        self.predicted_y_player1 = self.height // 2
+        self.predicted_y_player2 = self.height // 2
     
     def reset_ball(self, direction='random'):
         """Reset ball to center with new velocity"""
@@ -101,6 +111,9 @@ class GameState:
     
     def update_ball(self):
         """Update ball position and handle collisions"""
+        # AUTO-PLAY: Move paddles to follow the ball automatically
+        self.auto_move_paddles()
+        
         # Update ball position
         self.ball_x += self.ball_vel_x
         self.ball_y += self.ball_vel_y
@@ -116,7 +129,15 @@ class GameState:
             self.ball_x + self.ball_size >= self.player1_x and
             self.player1_y <= self.ball_y + self.ball_size and 
             self.player1_y + self.paddle_height >= self.ball_y):
-            self.ball_vel_x = abs(self.ball_vel_x)  # Bounce right
+            
+            # Increment rally counter
+            self.rally_count += 1
+            self.max_rally = max(self.max_rally, self.rally_count)
+            
+            # Gradually increase ball speed with each hit (up to 2x speed)
+            self.ball_speed_multiplier = min(2.0, 1.0 + (self.rally_count * 0.02))
+            
+            self.ball_vel_x = abs(self.ball_vel_x) * self.ball_speed_multiplier  # Bounce right
             # Add spin based on where ball hits paddle
             relative_intersect = (self.player1_y + self.paddle_height / 2) - (self.ball_y + self.ball_size / 2)
             normalized_intersect = relative_intersect / (self.paddle_height / 2)
@@ -131,7 +152,15 @@ class GameState:
             self.ball_x <= self.player2_x + self.paddle_width and
             self.player2_y <= self.ball_y + self.ball_size and 
             self.player2_y + self.paddle_height >= self.ball_y):
-            self.ball_vel_x = -abs(self.ball_vel_x)  # Bounce left
+            
+            # Increment rally counter
+            self.rally_count += 1
+            self.max_rally = max(self.max_rally, self.rally_count)
+            
+            # Gradually increase ball speed
+            self.ball_speed_multiplier = min(2.0, 1.0 + (self.rally_count * 0.02))
+            
+            self.ball_vel_x = -abs(self.ball_vel_x) * self.ball_speed_multiplier  # Bounce left
             # Add spin
             relative_intersect = (self.player2_y + self.paddle_height / 2) - (self.ball_y + self.ball_size / 2)
             normalized_intersect = relative_intersect / (self.paddle_height / 2)
@@ -143,17 +172,100 @@ class GameState:
         
         # Check for scoring (ball goes out of bounds)
         if self.ball_x < 0:
-            # Player 2 scores
+            # Player 2 scores - reset rally
             self.score_player2 += 1
+            rally_broken = self.rally_count
+            self.rally_count = 0
+            self.ball_speed_multiplier = 1.0
             self.reset_ball('left')  # Send ball towards player who lost
-            return 'player2_scored'
+            return f'player2_scored_{rally_broken}'
         elif self.ball_x > self.width:
-            # Player 1 scores
+            # Player 1 scores - reset rally
             self.score_player1 += 1
+            rally_broken = self.rally_count
+            self.rally_count = 0
+            self.ball_speed_multiplier = 1.0
             self.reset_ball('right')
-            return 'player1_scored'
+            return f'player1_scored_{rally_broken}'
         
         return None
+    
+    def predict_ball_position(self, for_player: str):
+        """
+        Advanced AI: Predict where the ball will be when it reaches paddle.
+        Uses physics simulation to calculate future ball position.
+        """
+        import random
+        
+        # Simulate ball movement forward in time
+        sim_x = self.ball_x
+        sim_y = self.ball_y
+        sim_vel_x = self.ball_vel_x
+        sim_vel_y = self.ball_vel_y
+        
+        target_x = self.player1_x if for_player == 'player1' else self.player2_x
+        
+        # Simulate up to 100 frames ahead
+        for _ in range(100):
+            sim_x += sim_vel_x
+            sim_y += sim_vel_y
+            
+            # Handle wall bounces in simulation
+            if sim_y <= 0 or sim_y >= self.height - self.ball_size:
+                sim_vel_y *= -1
+                sim_y = max(0, min(sim_y, self.height - self.ball_size))
+            
+            # Check if ball reached paddle's x position
+            if for_player == 'player1' and sim_x <= target_x:
+                return sim_y
+            elif for_player == 'player2' and sim_x >= target_x:
+                return sim_y
+            
+            # Ball moving away from paddle
+            if (for_player == 'player1' and sim_vel_x > 0) or \
+               (for_player == 'player2' and sim_vel_x < 0):
+                break
+        
+        # Fallback to current position
+        return self.ball_y
+    
+    def auto_move_paddles(self):
+        """
+        Advanced AI: Predictive paddle movement with configurable difficulty.
+        AI predicts ball trajectory and occasionally makes mistakes for realism.
+        """
+        import random
+        
+        # Predict where ball will be
+        self.predicted_y_player1 = self.predict_ball_position('player1')
+        self.predicted_y_player2 = self.predict_ball_position('player2')
+        
+        # Add some randomness based on difficulty (AI can make mistakes)
+        if random.random() > self.ai_difficulty:
+            # AI makes a mistake - add random offset
+            error = random.randint(-50, 50)
+            self.predicted_y_player1 += error
+            self.predicted_y_player2 += error
+        
+        # Player 1 paddle (left) - move toward predicted position
+        paddle1_center_y = self.player1_y + self.paddle_height / 2
+        target_y_1 = self.predicted_y_player1 + self.ball_size / 2
+        
+        if target_y_1 < paddle1_center_y - 5:  # Target is above
+            self.player1_y = max(0, self.player1_y - self.paddle_speed)
+        elif target_y_1 > paddle1_center_y + 5:  # Target is below
+            self.player1_y = min(self.height - self.paddle_height, 
+                                 self.player1_y + self.paddle_speed)
+        
+        # Player 2 paddle (right) - move toward predicted position
+        paddle2_center_y = self.player2_y + self.paddle_height / 2
+        target_y_2 = self.predicted_y_player2 + self.ball_size / 2
+        
+        if target_y_2 < paddle2_center_y - 5:  # Target is above
+            self.player2_y = max(0, self.player2_y - self.paddle_speed)
+        elif target_y_2 > paddle2_center_y + 5:  # Target is below
+            self.player2_y = min(self.height - self.paddle_height, 
+                                 self.player2_y + self.paddle_speed)
     
     def move_paddle(self, player: str, direction: str):
         """Move paddle in all four directions with boundary checking"""
@@ -198,7 +310,14 @@ class GameState:
             'score_player1': self.score_player1,
             'score_player2': self.score_player2,
             'game_started': self.game_started,
-            'timestamp': datetime.now().isoformat()
+            'timestamp': datetime.now().isoformat(),
+            # AI stats
+            'rally_count': self.rally_count,
+            'max_rally': self.max_rally,
+            'ball_speed_multiplier': round(self.ball_speed_multiplier, 2),
+            'predicted_y_player1': int(self.predicted_y_player1),
+            'predicted_y_player2': int(self.predicted_y_player2),
+            'ai_difficulty': self.ai_difficulty
         }
 
 # ==================== CONNECTION MANAGER ====================
@@ -352,7 +471,7 @@ async def websocket_endpoint(websocket: WebSocket, player_id: str):
         websocket: WebSocket connection
         player_id: Either 'player1' or 'player2'
     """
-    global game_loop_task
+    global game_loop_task, game_state
     
     # Validate player_id
     if player_id not in ['player1', 'player2']:
@@ -401,8 +520,10 @@ async def websocket_endpoint(websocket: WebSocket, player_id: str):
             # Handle paddle movement
             if message.get('type') == 'move':
                 direction = message.get('direction')
+                print(f"[DEBUG] {player_id} move: {direction}")
                 if direction in ['up', 'down', 'left', 'right']:
                     game_state.move_paddle(player_id, direction)
+                    print(f"[DEBUG] Paddle moved: {player_id} -> {direction}")
             
             # Handle reset request
             elif message.get('type') == 'reset':

@@ -1,12 +1,12 @@
-# FastAPI Backend Dependencies for Task Manager
+# FastAPI Backend Dependencies for Multiplayer Pong Game
 # Core FastAPI framework
 fastapi==0.115.6
 
-# ASGI server for running FastAPI applications
+# ASGI server for running FastAPI applications with WebSocket support
 uvicorn[standard]==0.32.1
 
-# For handling multipart/form-data (file uploads, form data)
-python-multipart==0.0.12
+# WebSocket support (included with uvicorn[standard])
+websockets==15.0.1
 
 # Data validation and settings management using Python type annotations
 pydantic==2.10.3

@@ -35,6 +35,9 @@ function App() {
       console.log(`Connected as ${selectedPlayer}`);
       setConnectionStatus('connected');
       setStatusMessage(`Connected as ${selectedPlayer}`);
+      
+      // Force keyboard setup after connection is confirmed open
+      setWs(websocket);
     };
     
     websocket.onmessage = (event) => {
@@ -67,6 +70,7 @@ function App() {
             break;
           
           case 'game_state':
+            // console.log('[DEBUG] Received game state:', message.state); // Too spammy at 60fps
             setGameState(message.state);
             setWaitingForOpponent(false);
             
@@ -112,9 +116,11 @@ function App() {
       setConnectionStatus('disconnected');
       setStatusMessage('Disconnected from server');
       setWaitingForOpponent(false);
+      setWs(null); // Clear ws state on disconnect
     };
     
-    setWs(websocket);
+    // Don't set ws here - wait for onopen to confirm connection
+    // setWs(websocket);
     
     // Cleanup on unmount
     return () => {
@@ -127,7 +133,14 @@ function App() {
   // ==================== KEYBOARD CONTROLS ====================
   
   useEffect(() => {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    console.log('[DEBUG] Keyboard effect - WS:', ws ? 'exists' : 'null', 'ReadyState:', ws?.readyState, 'Player:', selectedPlayer);
+    
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      console.log('[DEBUG] Keyboard NOT attached - WS not ready');
+      return;
+    }
+
+    console.log('[DEBUG] Keyboard listeners attached!');
     
     const handleKeyDown = (e) => {
       // Prevent default scrolling behavior
@@ -138,24 +151,34 @@ function App() {
       keysPressed.current[e.key] = true;
       
       // Send paddle movement to server
+      console.log('[DEBUG] Key pressed:', e.key, 'Player:', selectedPlayer, 'WS State:', ws.readyState);
+      
       if (selectedPlayer === 'player1') {
         if (e.key === 'w' || e.key === 'W') {
+          console.log('[DEBUG] Sending: up');
           ws.send(JSON.stringify({ type: 'move', direction: 'up' }));
         } else if (e.key === 's' || e.key === 'S') {
+          console.log('[DEBUG] Sending: down');
           ws.send(JSON.stringify({ type: 'move', direction: 'down' }));
         } else if (e.key === 'a' || e.key === 'A') {
+          console.log('[DEBUG] Sending: left');
           ws.send(JSON.stringify({ type: 'move', direction: 'left' }));
         } else if (e.key === 'd' || e.key === 'D') {
+          console.log('[DEBUG] Sending: right');
           ws.send(JSON.stringify({ type: 'move', direction: 'right' }));
         }
       } else if (selectedPlayer === 'player2') {
         if (e.key === 'ArrowUp') {
+          console.log('[DEBUG] Sending: up');
           ws.send(JSON.stringify({ type: 'move', direction: 'up' }));
         } else if (e.key === 'ArrowDown') {
+          console.log('[DEBUG] Sending: down');
           ws.send(JSON.stringify({ type: 'move', direction: 'down' }));
         } else if (e.key === 'ArrowLeft') {
+          console.log('[DEBUG] Sending: left');
           ws.send(JSON.stringify({ type: 'move', direction: 'left' }));
         } else if (e.key === 'ArrowRight') {
+          console.log('[DEBUG] Sending: right');
           ws.send(JSON.stringify({ type: 'move', direction: 'right' }));
         }
       }
@@ -181,6 +204,8 @@ function App() {
     
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d');
+    
+    // console.log('[DEBUG] Rendering - P1:', gameState.player1_x, gameState.player1_y, 'P2:', gameState.player2_x, gameState.player2_y); // Too spammy
     
     // Clear canvas
     ctx.fillStyle = '#1a1a2e';
@@ -223,6 +248,32 @@ function App() {
     ctx.fillText(gameState.score_player1, canvas.width / 4, 60);
     ctx.fillText(gameState.score_player2, (canvas.width * 3) / 4, 60);
     
+    // Draw AI prediction indicators (ghosted targets)
+    if (gameState.predicted_y_player1) {
+      ctx.fillStyle = 'rgba(59, 130, 246, 0.3)';
+      ctx.fillRect(gameState.player1_x, gameState.predicted_y_player1 - 2, gameState.paddle_width, 4);
+    }
+    if (gameState.predicted_y_player2) {
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.3)';
+      ctx.fillRect(gameState.player2_x, gameState.predicted_y_player2 - 2, gameState.paddle_width, 4);
+    }
+    
+    // Draw rally counter
+    if (gameState.rally_count > 0) {
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 24px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Rally: ${gameState.rally_count}`, canvas.width / 2, 100);
+    }
+    
+    // Draw speed indicator
+    if (gameState.ball_speed_multiplier > 1.0) {
+      ctx.fillStyle = '#ef4444';
+      ctx.font = 'bold 18px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Speed: ${gameState.ball_speed_multiplier}x`, canvas.width / 2, 130);
+    }
+    
   }, [gameState]);
   
   // ==================== PLAYER SELECTION SCREEN ====================
@@ -237,10 +288,10 @@ function App() {
         justifyContent: 'center',
       fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
         padding: '2rem'
-      }}>
+    }}>
         <div style={{
-          background: 'rgba(255, 255, 255, 0.95)',
-          backdropFilter: 'blur(10px)',
+        background: 'rgba(255, 255, 255, 0.95)',
+        backdropFilter: 'blur(10px)',
           borderRadius: '24px',
           padding: '3rem',
           boxShadow: '0 20px 60px rgba(0, 0, 0, 0.3)',
@@ -331,9 +382,9 @@ function App() {
               <div style={{ fontSize: '0.875rem', marginTop: '0.5rem', opacity: 0.9 }}>
                 Controls: Arrow Keys (↑/←/↓/→)
               </div>
-            </button>
-          </div>
-          
+          </button>
+        </div>
+
           <div style={{
             padding: '1rem',
             background: 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)',
@@ -349,12 +400,12 @@ function App() {
               <li>Game starts when both players connect</li>
               <li>First to 10 points wins!</li>
             </ul>
-          </div>
             </div>
           </div>
+            </div>
     );
   }
-  
+
   // ==================== GAME SCREEN ====================
 
   return (
@@ -418,48 +469,89 @@ function App() {
               </div>
               </div>
 
+      {/* Auto-Play Notice & AI Stats */}
+      <div style={{
+        marginBottom: '1rem',
+        padding: '1rem 1.5rem',
+        background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.3) 0%, rgba(59, 130, 246, 0.3) 100%)',
+        border: '2px solid #8b5cf6',
+        borderRadius: '12px',
+        color: 'white',
+        fontSize: '1rem',
+        fontWeight: '600',
+        textAlign: 'center',
+        maxWidth: '800px'
+      }}>
+        <div style={{ marginBottom: '0.5rem' }}>
+          🤖 ADVANCED AI AUTO-PLAY MODE
+        </div>
+        {gameState && (
+          <div style={{ 
+            fontSize: '0.875rem', 
+            display: 'flex', 
+            gap: '1.5rem', 
+            justifyContent: 'center',
+            flexWrap: 'wrap',
+            marginTop: '0.75rem',
+            opacity: 0.9
+          }}>
+            <span>🎯 Rally: <strong>{gameState.rally_count}</strong></span>
+            <span>🏆 Best: <strong>{gameState.max_rally}</strong></span>
+            <span>⚡ Speed: <strong>{gameState.ball_speed_multiplier}x</strong></span>
+            <span>🧠 AI Accuracy: <strong>{Math.round(gameState.ai_difficulty * 100)}%</strong></span>
+          </div>
+        )}
+      </div>
+      
       {/* Status Message */}
       {statusMessage && (
-              <div style={{
+        <div style={{
           marginBottom: '1rem',
           padding: '1rem 1.5rem',
           background: waitingForOpponent 
             ? 'rgba(251, 191, 36, 0.2)' 
             : 'rgba(16, 185, 129, 0.2)',
           border: `2px solid ${waitingForOpponent ? '#fbbf24' : '#10b981'}`,
-                      borderRadius: '12px',
-                      color: 'white',
+          borderRadius: '12px',
+          color: 'white',
           fontSize: '0.9375rem',
-                      fontWeight: '600',
+          fontWeight: '600',
           textAlign: 'center',
           maxWidth: '800px'
         }}>
           {statusMessage}
-          </div>
-        )}
+        </div>
+      )}
 
       {/* Game Canvas */}
-        <div style={{
-        position: 'relative',
-        boxShadow: '0 20px 60px rgba(0, 0, 0, 0.5)',
-        borderRadius: '8px',
-        overflow: 'hidden',
-        border: '4px solid rgba(255, 255, 255, 0.1)'
-      }}>
+      <div 
+                    style={{
+          position: 'relative',
+          boxShadow: '0 20px 60px rgba(0, 0, 0, 0.5)',
+          borderRadius: '8px',
+          overflow: 'hidden',
+          border: '4px solid rgba(255, 255, 255, 0.1)',
+          outline: 'none'
+        }}
+        tabIndex={0}
+        onFocus={() => console.log('[DEBUG] Canvas focused - ready for input')}
+        onClick={(e) => e.currentTarget.focus()}
+      >
         <canvas
           ref={canvasRef}
           width={800}
           height={600}
-          style={{
+                    style={{
             display: 'block',
             maxWidth: '100%',
-            height: 'auto'
+            height: 'auto',
+            cursor: 'pointer'
           }}
         />
         
         {/* Waiting Overlay */}
         {waitingForOpponent && (
-          <div style={{
+        <div style={{
             position: 'absolute',
             top: 0,
             left: 0,
@@ -506,7 +598,7 @@ function App() {
         flexWrap: 'wrap',
         justifyContent: 'center'
       }}>
-        <div style={{
+                        <div style={{
           padding: '1rem 1.5rem',
           background: selectedPlayer === 'player1' 
             ? 'rgba(59, 130, 246, 0.2)' 
@@ -521,10 +613,10 @@ function App() {
           <div style={{ fontSize: '0.875rem', opacity: 0.8 }}>W/A/S/D keys</div>
           <div style={{ fontSize: '0.75rem', opacity: 0.6, marginTop: '0.25rem' }}>
             (up/left/down/right)
-          </div>
-        </div>
-        
-        <div style={{
+                        </div>
+                      </div>
+
+                      <div style={{
           padding: '1rem 1.5rem',
           background: selectedPlayer === 'player2' 
             ? 'rgba(239, 68, 68, 0.2)' 
@@ -541,6 +633,113 @@ function App() {
             (↑/←/↓/→)
           </div>
         </div>
+                      </div>
+
+      {/* Mouse Control Buttons */}
+                      <div style={{
+        marginTop: '1rem',
+                        display: 'flex',
+                        gap: '0.5rem',
+        justifyContent: 'center',
+                        flexWrap: 'wrap'
+                      }}>
+                        <button
+          onMouseDown={() => ws && ws.send(JSON.stringify({ type: 'move', direction: 'up' }))}
+                          style={{
+            padding: '0.75rem 1.5rem',
+            background: 'rgba(255, 255, 255, 0.1)',
+            border: '2px solid rgba(255, 255, 255, 0.3)',
+            borderRadius: '8px',
+                            color: 'white',
+            fontSize: '0.875rem',
+            fontWeight: '600',
+            cursor: 'pointer',
+            transition: 'all 0.2s'
+          }}
+          onMouseOver={(e) => e.target.style.background = 'rgba(255, 255, 255, 0.2)'}
+          onMouseOut={(e) => e.target.style.background = 'rgba(255, 255, 255, 0.1)'}
+        >
+          ↑ Up
+        </button>
+        <button
+          onMouseDown={() => ws && ws.send(JSON.stringify({ type: 'move', direction: 'left' }))}
+          style={{
+            padding: '0.75rem 1.5rem',
+            background: 'rgba(255, 255, 255, 0.1)',
+            border: '2px solid rgba(255, 255, 255, 0.3)',
+                            borderRadius: '8px',
+            color: 'white',
+                            fontSize: '0.875rem',
+            fontWeight: '600',
+                            cursor: 'pointer',
+            transition: 'all 0.2s'
+                          }}
+          onMouseOver={(e) => e.target.style.background = 'rgba(255, 255, 255, 0.2)'}
+          onMouseOut={(e) => e.target.style.background = 'rgba(255, 255, 255, 0.1)'}
+                        >
+          ← Left
+                        </button>
+                        <button
+          onMouseDown={() => ws && ws.send(JSON.stringify({ type: 'move', direction: 'down' }))}
+                          style={{
+            padding: '0.75rem 1.5rem',
+            background: 'rgba(255, 255, 255, 0.1)',
+            border: '2px solid rgba(255, 255, 255, 0.3)',
+            borderRadius: '8px',
+                            color: 'white',
+            fontSize: '0.875rem',
+            fontWeight: '600',
+            cursor: 'pointer',
+            transition: 'all 0.2s'
+          }}
+          onMouseOver={(e) => e.target.style.background = 'rgba(255, 255, 255, 0.2)'}
+          onMouseOut={(e) => e.target.style.background = 'rgba(255, 255, 255, 0.1)'}
+        >
+          ↓ Down
+        </button>
+        <button
+          onMouseDown={() => ws && ws.send(JSON.stringify({ type: 'move', direction: 'right' }))}
+          style={{
+            padding: '0.75rem 1.5rem',
+            background: 'rgba(255, 255, 255, 0.1)',
+            border: '2px solid rgba(255, 255, 255, 0.3)',
+                            borderRadius: '8px',
+            color: 'white',
+                            fontSize: '0.875rem',
+            fontWeight: '600',
+                            cursor: 'pointer',
+            transition: 'all 0.2s'
+                          }}
+          onMouseOver={(e) => e.target.style.background = 'rgba(255, 255, 255, 0.2)'}
+          onMouseOut={(e) => e.target.style.background = 'rgba(255, 255, 255, 0.1)'}
+                        >
+          → Right
+                        </button>
+                      </div>
+      
+      {/* AI Features Explanation */}
+      <div style={{
+        marginTop: '1rem',
+        padding: '1rem 1.25rem',
+        background: 'rgba(139, 92, 246, 0.1)',
+        border: '1px solid rgba(139, 92, 246, 0.3)',
+        borderRadius: '8px',
+        color: '#a78bfa',
+        fontSize: '0.8125rem',
+        textAlign: 'left',
+        maxWidth: '700px',
+        margin: '1rem auto 0'
+      }}>
+        <div style={{ fontWeight: '700', marginBottom: '0.5rem', textAlign: 'center' }}>
+          🤖 Advanced AI Features:
+        </div>
+        <ul style={{ margin: '0', paddingLeft: '1.25rem', lineHeight: '1.6' }}>
+          <li><strong>Predictive AI:</strong> Simulates ball trajectory 100 frames ahead</li>
+          <li><strong>Dynamic Speed:</strong> Ball accelerates with each rally hit (up to 2x)</li>
+          <li><strong>Smart Mistakes:</strong> AI has 95% accuracy - occasionally misses for realism</li>
+          <li><strong>Visual Indicators:</strong> Ghosted lines show where AI predicts ball will go</li>
+          <li><strong>Rally Tracking:</strong> Counts consecutive hits and records best streak</li>
+        </ul>
       </div>
       
       {/* Back Button */}
@@ -559,7 +758,7 @@ function App() {
           borderRadius: '12px',
           color: 'white',
           fontSize: '0.9375rem',
-          fontWeight: '600',
+            fontWeight: '600',
           cursor: 'pointer',
           transition: 'all 0.3s ease'
         }}
