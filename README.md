@@ -1,117 +1,217 @@
-# Quick Task Manager
+# Habit Tracking Telegram Bot
 
-A full-stack task management application built with React frontend and FastAPI backend for technical interview demonstration.
+A Telegram bot automation system that helps you build better habits through automatic penalty deductions.
 
-## Features
+## 🎯 Features
 
-### Backend (FastAPI)
-- **RESTful API** with 7 endpoints for complete CRUD operations
-- **In-memory storage** using Python dictionaries
-- **Pydantic validation** for request/response models
-- **CORS enabled** for frontend integration
-- **Error handling** with proper HTTP status codes
-- **Task sorting** by completion status and priority (High → Medium → Low)
+### 📸 Wake-Up Photo Tracking
+- **Rule**: Upload a photo between **6:00 AM - 6:10 AM IST** every day
+- **Penalty**: If you miss the window, **₹50 is automatically deducted** at 6:11 AM
+- **Confirmation**: Get instant feedback when you upload on time
 
-### Frontend (React)
-- **Modern UI** with gradient backgrounds and glassmorphism effects
-- **Responsive design** that works on desktop and mobile
-- **Real-time updates** with automatic refresh
-- **Task management** with create, read, update, delete operations
-- **Priority system** with visual indicators (🔴 High, 🟡 Medium, 🟢 Low)
-- **Completion tracking** with progress statistics
-- **Form validation** and error handling
+### 🚭 Cigarette Tracking
+- **Command**: Use `/smoke` to record when you smoke
+- **Penalty**: Each cigarette = **₹300 deduction**
+- **Tracking**: Monitor your smoking habits and total penalties
 
-## API Endpoints
+### 📊 Statistics & History
+- View total deductions with `/status`
+- Check detailed history with `/history`
+- Track wake-up photo success rate
+- Monitor cigarette count and penalties
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/` | Health check |
-| GET | `/api/tasks` | Get all tasks (sorted) |
-| POST | `/api/tasks` | Create new task |
-| GET | `/api/tasks/{id}` | Get single task |
-| PUT | `/api/tasks/{id}` | Update task |
-| DELETE | `/api/tasks/{id}` | Delete task |
-| PATCH | `/api/tasks/{id}/toggle` | Toggle completion status |
+## 🚀 Quick Start
 
-## Task Structure
+### 1. Create Your Telegram Bot
 
-```json
-{
-  "id": "uuid-string",
-  "title": "Task title",
-  "description": "Optional description",
-  "priority": "Low|Medium|High",
-  "completed": false,
-  "created_at": "ISO timestamp"
-}
-```
+1. Open Telegram and message [@BotFather](https://t.me/botfather)
+2. Send `/newbot` command
+3. Follow instructions to name your bot
+4. **Copy the bot token** you receive
 
-## Quick Start
+### 2. Install Dependencies
 
-### Local Development
-
-#### Backend
 ```bash
 cd backend
 pip install -r requirements.txt
-python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-#### Frontend
+### 3. Set Your Bot Token
+
+**Option A: Environment Variable**
 ```bash
-cd frontend
-npm install
-npm run dev
+export TELEGRAM_BOT_TOKEN='your_bot_token_here'
 ```
 
-### Production Deployment
-
-#### Render.com Deployment
-1. **Connect your GitHub repository** to Render
-2. **Create a new Web Service** on Render
-3. **Configure the service:**
-   - **Build Command:** `./build.sh`
-   - **Start Command:** `cd backend && gunicorn main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:$PORT`
-   - **Python Version:** 3.11.6
-   - **Node Version:** 18
-4. **Deploy!** Render will automatically build and deploy your app
-
-#### Manual Deployment
+**Option B: Create `.env` file**
 ```bash
-# Build the frontend
-cd frontend
-npm run build
-
-# Start the backend server
-cd ../backend
-gunicorn main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000
+cd backend
+cp .env.example .env
+# Edit .env and add your token
 ```
 
-## Live Demo
+### 4. Run the Bot
 
-🚀 **Live Application:** [https://quick-task-manager.onrender.com/](https://quick-task-manager.onrender.com/)
+```bash
+cd backend
+python main.py
+```
 
-The app is successfully deployed on Render and fully functional!
+## 📱 Bot Commands
 
-## Demo Features
+| Command | Description |
+|---------|-------------|
+| `/start` | Welcome message and instructions |
+| `/help` | Detailed help information |
+| `/status` | Check current deductions and stats |
+| `/smoke` | Record a cigarette (₹300 deduction) |
+| `/history` | View deduction history (last 10) |
 
-- ✅ **Professional UI** with modern design patterns
-- ✅ **Complete CRUD operations** for task management
-- ✅ **Priority-based sorting** and visual indicators
-- ✅ **Progress tracking** with completion statistics
-- ✅ **Error handling** and user feedback
-- ✅ **Responsive design** for all screen sizes
-- ✅ **Real-time updates** without page refresh
-- ✅ **Live deployment** on Render.com
+## ⏰ How It Works
 
-## Technical Highlights
+### Wake-Up Photo System
 
-- **FastAPI** with automatic API documentation at `/docs`
-- **React hooks** for state management and side effects
-- **Axios** for HTTP client with error handling
-- **Pydantic models** for data validation
-- **UUID generation** for unique task identifiers
-- **CORS middleware** for cross-origin requests
-- **Glassmorphism UI** with backdrop filters and gradients
+1. **Time Window**: Every day from 6:00 AM to 6:10 AM IST
+2. **Upload**: Send any photo during this window
+3. **Verification**: Bot confirms if uploaded on time
+4. **Automatic Check**: At 6:11 AM IST, bot checks if you uploaded
+5. **Penalty**: If missed, ₹50 is automatically deducted
 
-Perfect for demonstrating full-stack development skills in a technical interview!
+### Cigarette Tracking
+
+1. **Command**: Use `/smoke` whenever you smoke
+2. **Recording**: Bot records timestamp and date
+3. **Deduction**: ₹300 automatically added to your total
+4. **History**: View all cigarettes in `/history`
+
+## 💾 Data Storage
+
+User data is stored locally in `backend/user_data.json`:
+
+```json
+{
+  "user_id": {
+    "total_deductions": 350,
+    "wake_up_photos": [...],
+    "missed_wake_ups": [...],
+    "cigarette_events": [...],
+    "deductions": [...]
+  }
+}
+```
+
+## 🌍 Timezone
+
+All times are in **IST (Indian Standard Time)** - Asia/Kolkata timezone.
+
+The bot automatically:
+- Converts all timestamps to IST
+- Checks wake-up window in IST
+- Sends notifications in IST time format
+
+## 🔧 Deployment
+
+### Local Development
+```bash
+python backend/main.py
+```
+
+### Production (24/7 Running)
+
+**Using systemd (Linux):**
+
+1. Create service file: `/etc/systemd/system/habit-bot.service`
+```ini
+[Unit]
+Description=Habit Tracking Telegram Bot
+After=network.target
+
+[Service]
+Type=simple
+User=your_user
+WorkingDirectory=/path/to/backend
+Environment="TELEGRAM_BOT_TOKEN=your_token"
+ExecStart=/usr/bin/python3 main.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+```
+
+2. Enable and start:
+```bash
+sudo systemctl enable habit-bot
+sudo systemctl start habit-bot
+sudo systemctl status habit-bot
+```
+
+**Using Docker:**
+
+```dockerfile
+FROM python:3.11-slim
+WORKDIR /app
+COPY backend/requirements.txt .
+RUN pip install -r requirements.txt
+COPY backend/ .
+CMD ["python", "main.py"]
+```
+
+## 📋 Requirements
+
+- Python 3.11+
+- Telegram Bot Token (from @BotFather)
+- Internet connection for Telegram API
+
+## 🐛 Troubleshooting
+
+**Bot not responding?**
+- Check if `TELEGRAM_BOT_TOKEN` environment variable is set
+- Verify token is correct (no extra spaces)
+- Check internet connection
+
+**Time issues?**
+- Ensure server/system timezone is correct
+- Bot uses IST timezone internally
+
+**Data not saving?**
+- Check file permissions for `user_data.json`
+- Ensure write permissions in backend directory
+
+**Missed wake-up not detected?**
+- Bot checks at 6:11 AM IST every day
+- Make sure bot is running 24/7
+- Check logs for any errors
+
+## 📝 Example Usage
+
+1. **Morning routine:**
+   - Wake up at 6:00 AM
+   - Take a photo (yourself, your room, anything)
+   - Send to bot between 6:00-6:10 AM
+   - Get confirmation ✅
+
+2. **If you smoke:**
+   - Send `/smoke` command
+   - Bot records it immediately
+   - ₹300 added to deductions
+
+3. **Check status:**
+   - Use `/status` anytime
+   - See total deductions
+   - View today's progress
+
+## 🔒 Privacy
+
+- All data stored locally on your server
+- No data sent to third parties
+- Only you have access to your data
+- Telegram handles all communication securely
+
+## 📄 License
+
+MIT License - Free to use and modify for personal habit tracking!
+
+---
+
+**Stay accountable and build better habits! 💪**
