@@ -1,145 +1,151 @@
-# FastAPI Text Analysis Backend
+# Habit Tracker Telegram Bot
 
-A production-ready FastAPI backend for comprehensive text analysis including word count, character count, sentence count, reading time estimation, and sentiment analysis.
+A Telegram bot that helps you build better habits by tracking wake-up times and cigarette consumption with automatic penalty deductions.
 
 ## Features
 
-- **Text Analysis**: Word count, character count, sentence count
-- **Reading Time**: Estimated reading time based on 200 words per minute
-- **Sentiment Analysis**: Keyword-based sentiment classification (positive, neutral, negative)
-- **CORS Support**: Cross-origin resource sharing enabled
-- **Error Handling**: Comprehensive error handling with proper HTTP status codes
-- **API Documentation**: Auto-generated OpenAPI/Swagger documentation
-- **Production Ready**: Structured logging, validation, and error responses
+### ⏰ Wake-up Photo Tracking
+- **Deadline**: Upload a photo between 6:00 AM - 6:10 AM IST daily
+- **Penalty**: ₹50 deduction if you miss the deadline
+- **Automatic Check**: Bot checks at 6:11 AM IST and deducts automatically if no photo was submitted
 
-## API Endpoints
+### 🚭 Cigarette Tracking
+- **Report**: Use `/smoke` command to report when you smoke
+- **Penalty**: ₹300 deduction per cigarette
+- **Honesty**: Self-reporting system to track consumption
 
-### Health Check
-- **GET** `/` - Returns service status
-- Response: `{"status": "Backend is running"}`
+### 📊 Balance & History
+- **Balance**: Check your total deductions with `/balance`
+- **History**: View recent violations with `/history`
+- **Database**: All data stored in SQLite database
 
-### Text Analysis
-- **POST** `/api/analyze` - Analyzes text and returns comprehensive statistics
-- Request Body:
-  ```json
-  {
-    "text": "Your text to analyze here"
-  }
-  ```
-- Response:
-  ```json
-  {
-    "word_count": 10,
-    "char_count": 50,
-    "sentence_count": 2,
-    "reading_time": 0.05,
-    "sentiment": "positive"
-  }
-  ```
+## Setup Instructions
 
-## Installation
+### 1. Create a Telegram Bot
 
-1. Navigate to the backend directory:
-   ```bash
-   cd backend
-   ```
+1. Open Telegram and search for `@BotFather`
+2. Send `/newbot` command
+3. Follow the instructions to create your bot
+4. Copy the bot token (looks like: `123456789:ABCdefGHIjklMNOpqrsTUVwxyz`)
 
-2. Create a virtual environment:
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
+### 2. Install Dependencies
 
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
+```bash
+cd backend
+pip install -r requirements.txt
+```
 
-## Running the Application
+### 3. Configure Environment Variables
 
-### Development Mode
+Create a `.env` file in the `backend` directory:
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` and add your bot token:
+
+```
+TELEGRAM_BOT_TOKEN=your_actual_bot_token_here
+```
+
+### 4. Run the Bot
+
 ```bash
 python main.py
 ```
 
-### Production Mode
+Or use python-dotenv to load environment variables:
+
 ```bash
-uvicorn main:app --host 0.0.0.0 --port 8000
+python -m dotenv run python main.py
 ```
 
-The API will be available at:
-- **API**: http://localhost:8000
-- **Documentation**: http://localhost:8000/docs
-- **ReDoc**: http://localhost:8000/redoc
+## Bot Commands
 
-## Testing the API
+- `/start` - Show welcome message and rules
+- `/help` - Display help guide
+- `/balance` - Check your current balance (total deductions)
+- `/history` - View last 10 violations
+- `/smoke` - Report a cigarette (deducts ₹300)
 
-### Using curl
+## How It Works
+
+### Wake-up Photo System
+1. User uploads a photo between 6:00 AM - 6:10 AM IST
+2. Bot records the photo submission for that day
+3. At 6:11 AM IST, bot checks if photo was submitted
+4. If no photo found, automatically deducts ₹50
+
+### Cigarette Tracking
+1. User sends `/smoke` command
+2. Bot immediately deducts ₹300
+3. Violation is recorded in database
+4. User receives confirmation message
+
+## Database Schema
+
+The bot uses SQLite database (`habit_tracker.db`) with three tables:
+
+- **users**: Stores user information and balance
+- **violations**: Records all violations and deductions
+- **wakeup_photos**: Tracks daily wake-up photo submissions
+
+## Time Zone
+
+All times are in **IST (Indian Standard Time)** - Asia/Kolkata timezone.
+
+## Deployment
+
+### Local Development
 ```bash
-# Health check
-curl http://localhost:8000/
-
-# Text analysis
-curl -X POST "http://localhost:8000/api/analyze" \
-     -H "Content-Type: application/json" \
-     -d '{"text": "This is a great example of text analysis!"}'
+python main.py
 ```
 
-### Using Python requests
-```python
-import requests
+### Production Deployment
+For production, you can:
+1. Use a process manager like `systemd` or `supervisord`
+2. Deploy on a VPS or cloud server
+3. Use Docker containerization
+4. Set up as a background service
 
-# Health check
-response = requests.get("http://localhost:8000/")
-print(response.json())
+Example systemd service:
+```ini
+[Unit]
+Description=Habit Tracker Telegram Bot
+After=network.target
 
-# Text analysis
-data = {"text": "This is a great example of text analysis!"}
-response = requests.post("http://localhost:8000/api/analyze", json=data)
-print(response.json())
+[Service]
+Type=simple
+User=your_user
+WorkingDirectory=/path/to/backend
+Environment="TELEGRAM_BOT_TOKEN=your_token"
+ExecStart=/usr/bin/python3 main.py
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
 ```
 
-## Error Handling
+## Notes
 
-The API includes comprehensive error handling:
+- The bot runs continuously and checks daily at 6:11 AM IST
+- Make sure your server/system clock is synchronized correctly
+- The bot must be running 24/7 for automatic daily checks
+- All data is stored locally in SQLite database
 
-- **400 Bad Request**: Invalid input data
-- **422 Unprocessable Entity**: Validation errors
-- **500 Internal Server Error**: Server-side errors
-- **404 Not Found**: Endpoint not found
+## Troubleshooting
 
-## Sentiment Analysis
+**Bot not responding:**
+- Check if bot token is correct
+- Verify bot is running and connected
+- Check logs for errors
 
-The sentiment analysis uses a keyword-based approach:
+**Daily check not working:**
+- Ensure bot is running 24/7
+- Verify system timezone is correct
+- Check scheduler logs
 
-- **Positive keywords**: good, great, excellent, amazing, wonderful, etc.
-- **Negative keywords**: bad, terrible, awful, horrible, disappointing, etc.
-- **Neutral**: Default when no strong positive or negative keywords are found
-
-## Production Deployment
-
-For production deployment, consider:
-
-1. Setting up proper logging
-2. Using environment variables for configuration
-3. Implementing rate limiting
-4. Adding authentication if needed
-5. Using a production ASGI server like Gunicorn
-6. Setting up monitoring and health checks
-
-## Environment Variables
-
-Create a `.env` file for configuration:
-
-```env
-# Server configuration
-HOST=0.0.0.0
-PORT=8000
-DEBUG=False
-
-# CORS configuration
-ALLOWED_ORIGINS=http://localhost:3000,https://yourdomain.com
-
-# Reading speed configuration
-WORDS_PER_MINUTE=200
-```
+**Database errors:**
+- Ensure write permissions in backend directory
+- Check disk space availability

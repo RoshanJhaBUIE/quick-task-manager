@@ -1,24 +1,15 @@
-# FastAPI Backend Dependencies for Multiplayer Pong Game
-# Core FastAPI framework
-fastapi==0.115.6
+# Telegram Bot Dependencies for Habit Tracking System
+# Telegram Bot API wrapper
+python-telegram-bot==20.7
 
-# ASGI server for running FastAPI applications with WebSocket support
-uvicorn[standard]==0.32.1
+# Task scheduling for daily checks
+APScheduler==3.10.4
 
-# WebSocket support (included with uvicorn[standard])
-websockets==15.0.1
-
-# Data validation and settings management using Python type annotations
-pydantic==2.10.3
-
-# HTTP client for external API calls if needed
-httpx==0.28.1
+# Timezone support
+pytz==2024.1
 
 # Environment variable management
 python-dotenv==1.0.1
 
 # Logging enhancement
 structlog==24.4.0
-
-# Production server
-gunicorn==23.0.0
