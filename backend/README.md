@@ -1,145 +1,62 @@
-# FastAPI Text Analysis Backend
+# Habit Accountability Tracker - Backend
 
-A production-ready FastAPI backend for comprehensive text analysis including word count, character count, sentence count, reading time estimation, and sentiment analysis.
+## Files Overview
 
-## Features
+| File | Purpose |
+|------|---------|
+| `main.py` | FastAPI application with REST endpoints |
+| `habit_tracker.py` | Core habit tracking logic, Telegram bot, database |
+| `test_habit_tracker.py` | Test script to verify functionality |
+| `requirements.txt` | Python dependencies |
+| `.env.example` | Template for environment variables |
+| `.env` | Your actual credentials (not in git) |
 
-- **Text Analysis**: Word count, character count, sentence count
-- **Reading Time**: Estimated reading time based on 200 words per minute
-- **Sentiment Analysis**: Keyword-based sentiment classification (positive, neutral, negative)
-- **CORS Support**: Cross-origin resource sharing enabled
-- **Error Handling**: Comprehensive error handling with proper HTTP status codes
-- **API Documentation**: Auto-generated OpenAPI/Swagger documentation
-- **Production Ready**: Structured logging, validation, and error responses
+## Quick Test
+
+```bash
+# Test the database and logic
+python test_habit_tracker.py
+
+# Start the server
+python -m uvicorn main:app --reload
+```
+
+## Environment Variables Required
+
+```env
+TELEGRAM_BOT_TOKEN=your_token_from_botfather
+TELEGRAM_USER_ID=your_user_id_from_userinfobot
+DB_PATH=habit_tracker.db
+```
 
 ## API Endpoints
 
-### Health Check
-- **GET** `/` - Returns service status
-- Response: `{"status": "Backend is running"}`
+- `GET /` - Health check
+- `GET /api/habit/today` - Today's summary
+- `GET /api/habit/stats?days=30` - Statistics
+- `POST /api/habit/cigarette` - Log cigarette
 
-### Text Analysis
-- **POST** `/api/analyze` - Analyzes text and returns comprehensive statistics
-- Request Body:
-  ```json
-  {
-    "text": "Your text to analyze here"
-  }
-  ```
-- Response:
-  ```json
-  {
-    "word_count": 10,
-    "char_count": 50,
-    "sentence_count": 2,
-    "reading_time": 0.05,
-    "sentiment": "positive"
-  }
-  ```
+## Database Tables
 
-## Installation
+1. **wake_up_photos** - Daily photo uploads
+2. **cigarette_logs** - Each cigarette logged
+3. **penalties** - All penalties applied
+4. **daily_summary** - Daily aggregated stats
 
-1. Navigate to the backend directory:
-   ```bash
-   cd backend
-   ```
+## Customization
 
-2. Create a virtual environment:
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
+Edit constants in `habit_tracker.py`:
 
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-## Running the Application
-
-### Development Mode
-```bash
-python main.py
-```
-
-### Production Mode
-```bash
-uvicorn main:app --host 0.0.0.0 --port 8000
-```
-
-The API will be available at:
-- **API**: http://localhost:8000
-- **Documentation**: http://localhost:8000/docs
-- **ReDoc**: http://localhost:8000/redoc
-
-## Testing the API
-
-### Using curl
-```bash
-# Health check
-curl http://localhost:8000/
-
-# Text analysis
-curl -X POST "http://localhost:8000/api/analyze" \
-     -H "Content-Type: application/json" \
-     -d '{"text": "This is a great example of text analysis!"}'
-```
-
-### Using Python requests
 ```python
-import requests
-
-# Health check
-response = requests.get("http://localhost:8000/")
-print(response.json())
-
-# Text analysis
-data = {"text": "This is a great example of text analysis!"}
-response = requests.post("http://localhost:8000/api/analyze", json=data)
-print(response.json())
+WAKE_UP_PENALTY = 50          # Rupees
+CIGARETTE_PENALTY = 300       # Rupees
+WAKE_UP_DEADLINE = time(6, 10, 0)  # HH:MM:SS
+IST = pytz.timezone('Asia/Kolkata')
 ```
 
-## Error Handling
+## Important Notes
 
-The API includes comprehensive error handling:
-
-- **400 Bad Request**: Invalid input data
-- **422 Unprocessable Entity**: Validation errors
-- **500 Internal Server Error**: Server-side errors
-- **404 Not Found**: Endpoint not found
-
-## Sentiment Analysis
-
-The sentiment analysis uses a keyword-based approach:
-
-- **Positive keywords**: good, great, excellent, amazing, wonderful, etc.
-- **Negative keywords**: bad, terrible, awful, horrible, disappointing, etc.
-- **Neutral**: Default when no strong positive or negative keywords are found
-
-## Production Deployment
-
-For production deployment, consider:
-
-1. Setting up proper logging
-2. Using environment variables for configuration
-3. Implementing rate limiting
-4. Adding authentication if needed
-5. Using a production ASGI server like Gunicorn
-6. Setting up monitoring and health checks
-
-## Environment Variables
-
-Create a `.env` file for configuration:
-
-```env
-# Server configuration
-HOST=0.0.0.0
-PORT=8000
-DEBUG=False
-
-# CORS configuration
-ALLOWED_ORIGINS=http://localhost:3000,https://yourdomain.com
-
-# Reading speed configuration
-WORDS_PER_MINUTE=200
-```
+1. **Single Worker**: Use `-w 1` with gunicorn to avoid duplicate schedulers
+2. **24/7 Running**: Server must run continuously for daily checks
+3. **Timezone**: All times are in IST (Asia/Kolkata)
+4. **Private Bot**: Only responds to specified TELEGRAM_USER_ID

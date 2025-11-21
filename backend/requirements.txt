@@ -1,4 +1,4 @@
-# FastAPI Backend Dependencies for Multiplayer Pong Game
+# FastAPI Backend Dependencies for Habit Accountability Tracker
 # Core FastAPI framework
 fastapi==0.115.6
 
@@ -22,3 +22,12 @@ structlog==24.4.0
 
 # Production server
 gunicorn==23.0.0
+
+# Telegram Bot Integration
+python-telegram-bot==21.0.1
+
+# Timezone support
+pytz==2024.1
+
+# Job scheduling for daily checks
+APScheduler==3.10.4

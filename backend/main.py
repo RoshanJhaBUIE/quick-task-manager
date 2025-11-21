@@ -1,9 +1,9 @@
 """
-Real-Time Multiplayer Pong Game - FastAPI Backend
-A production-ready WebSocket-based multiplayer Pong game with real-time physics.
+Habit Accountability Tracker - FastAPI Backend
+Telegram-integrated habit tracking with financial penalties
 """
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -12,14 +12,36 @@ import asyncio
 import json
 import math
 from datetime import datetime
+from contextlib import asynccontextmanager
+
+# Import habit tracker
+from habit_tracker import (
+    initialize_bot,
+    shutdown_bot,
+    get_today_summary,
+    get_statistics,
+    manual_log_cigarette
+)
+
+# Lifespan context manager for startup and shutdown
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup: Initialize Telegram bot
+    print("Starting Habit Tracker Bot...")
+    await initialize_bot()
+    yield
+    # Shutdown: Stop Telegram bot
+    print("Stopping Habit Tracker Bot...")
+    await shutdown_bot()
 
 # Initialize FastAPI app
 app = FastAPI(
-    title="Real-Time Multiplayer Pong Game API",
-    description="WebSocket-based multiplayer Pong game with real-time physics",
+    title="Habit Accountability Tracker API",
+    description="Telegram-integrated habit tracking with financial penalties",
     version="1.0.0",
     docs_url="/docs",
-    redoc_url="/redoc"
+    redoc_url="/redoc",
+    lifespan=lifespan
 )
 
 # Enable CORS for all origins (keep existing configuration)
@@ -618,6 +640,76 @@ async def not_found_handler(request, exc):
         status_code=404,
         content={"detail": "Endpoint not found"}
     )
+
+# ==================== HABIT TRACKER ENDPOINTS ====================
+
+class CigaretteLog(BaseModel):
+    """Request model for logging cigarette"""
+    note: Optional[str] = None
+
+@app.get("/api/habit/today")
+async def get_today_habit_summary():
+    """
+    Get today's habit tracking summary
+    
+    Returns:
+        dict: Today's wake-up photo status, cigarette count, and penalties
+    """
+    try:
+        summary = get_today_summary()
+        return summary
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/habit/stats")
+async def get_habit_statistics(days: int = 30):
+    """
+    Get habit tracking statistics for the last N days
+    
+    Args:
+        days: Number of days to include (default: 30)
+    
+    Returns:
+        dict: Statistics including total penalties, success rates, and recent days
+    """
+    try:
+        if days < 1 or days > 365:
+            raise HTTPException(status_code=400, detail="Days must be between 1 and 365")
+        
+        stats = get_statistics(days)
+        return stats
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/habit/cigarette")
+async def log_cigarette_manual(log: CigaretteLog):
+    """
+    Manually log a cigarette (alternative to Telegram command)
+    
+    Args:
+        log: Cigarette log with optional note
+    
+    Returns:
+        dict: Success message and penalty amount
+    """
+    try:
+        success = manual_log_cigarette(log.note)
+        
+        if success:
+            return {
+                "success": True,
+                "message": "Cigarette logged successfully",
+                "penalty": 300
+            }
+        else:
+            raise HTTPException(status_code=500, detail="Failed to log cigarette")
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 # ==================== APPLICATION ENTRY POINT ====================
 
